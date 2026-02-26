@@ -71,15 +71,35 @@ export const authenticate = async (ctx: Context) => {
     });
   }
 
-  if (apiToken.type === constants.API_TOKEN_TYPE.CUSTOM) {
-    const ability = await strapi.contentAPI.permissions.engine.generateAbility(
-      apiToken.permissions.map((action: any) => ({ action }))
-    );
+  if (apiToken.kind === 'content-api') {
+    if (apiToken.type === constants.API_TOKEN_TYPE.CUSTOM) {
+      const ability = await strapi.contentAPI.permissions.engine.generateAbility(
+        apiToken.permissions.map((action: any) => ({ action }))
+      );
 
-    return { authenticated: true, ability, credentials: apiToken };
+      return { authenticated: true, ability, credentials: apiToken };
+    }
+
+    return { authenticated: true, credentials: apiToken };
   }
 
-  return { authenticated: true, credentials: apiToken };
+  if (apiToken.kind === 'admin') {
+    const owner = apiToken.adminUserOwner;
+
+    if (owner === null || owner === undefined || typeof owner !== 'object') {
+      return { authenticated: false, error: new UnauthorizedError('Token owner not found') };
+    }
+
+    if (owner.isActive !== true || owner.blocked === true) {
+      return { authenticated: false, error: new UnauthorizedError('Token owner is deactivated') };
+    }
+
+    return { authenticated: true, credentials: apiToken };
+  }
+
+  // TODO @Nico [admin token verify]: verify() currently only handles content-api types;
+  // admin token permission verification (adminPermissions CASL ability) is not yet wired.
+  return { authenticated: false, error: new ForbiddenError('NON CONTENT API TOKEN NOT SUPPORTED') };
 };
 
 /**

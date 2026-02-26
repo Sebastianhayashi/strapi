@@ -59,6 +59,13 @@ const apiTokensService = adminApi
         transformResponse: (response: ApiToken.Update.Response) => response.data,
         invalidatesTags: (_res, _err, { id }) => [{ type: 'ApiToken' as const, id }],
       }),
+      getAPITokenOwnerPermissions: builder.query<
+        ApiToken.GetOwnerPermissions.Response['data'],
+        string
+      >({
+        query: (id) => `/admin/api-tokens/${id}/owner-permissions`,
+        transformResponse: (response: ApiToken.GetOwnerPermissions.Response) => response.data,
+      }),
     }),
   });
 
@@ -68,6 +75,7 @@ const {
   useCreateAPITokenMutation,
   useDeleteAPITokenMutation,
   useUpdateAPITokenMutation,
+  useGetAPITokenOwnerPermissionsQuery,
 } = apiTokensService;
 
 export {
@@ -76,4 +84,5 @@ export {
   useCreateAPITokenMutation,
   useDeleteAPITokenMutation,
   useUpdateAPITokenMutation,
+  useGetAPITokenOwnerPermissionsQuery,
 };

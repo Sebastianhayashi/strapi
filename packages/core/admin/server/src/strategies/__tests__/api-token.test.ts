@@ -14,6 +14,7 @@ describe('API Token Auth Strategy', () => {
 
     const apiToken = {
       id: 1,
+      kind: 'content-api',
       name: 'api-token_tests-name',
       description: 'api-token_tests-description',
       type: 'read-only',
@@ -182,6 +183,103 @@ describe('API Token Auth Strategy', () => {
       expect(error.message).toBe('Token expired');
 
       expect(getBy).toHaveBeenCalledWith({ accessKey: 'api-token_tests-hashed-access-key' });
+    });
+  });
+
+  describe('Admin token owner status checks', () => {
+    const activeOwner = {
+      id: 42,
+      isActive: true,
+      blocked: false,
+    };
+
+    const adminTokenBase = {
+      id: 2,
+      kind: 'admin',
+      name: 'admin-token-test',
+      description: '',
+    };
+
+    const update = jest.fn();
+    const hash = jest.fn(() => 'api-token_tests-hashed-access-key');
+
+    const makeStrapi = (getBy: jest.Mock) => ({
+      admin: {
+        services: {
+          'api-token': { getBy, hash },
+        },
+      },
+      db: {
+        query() {
+          return { update };
+        },
+      },
+    });
+
+    test('Authenticates an admin token when owner is active and not blocked', async () => {
+      const token = { ...adminTokenBase, adminUserOwner: activeOwner };
+      const getBy = jest.fn(() => token);
+      const ctx = createContext(
+        {},
+        { request: { header: { authorization: 'Bearer test-token' } } }
+      );
+
+      global.strapi = makeStrapi(getBy) as any;
+
+      const response = await apiTokenStrategy.authenticate(ctx);
+
+      expect(response).toStrictEqual({ authenticated: true, credentials: token });
+    });
+
+    test('Fails to authenticate when owner isActive is false', async () => {
+      const token = { ...adminTokenBase, adminUserOwner: { ...activeOwner, isActive: false } };
+      const getBy = jest.fn(() => token);
+      const ctx = createContext(
+        {},
+        { request: { header: { authorization: 'Bearer test-token' } } }
+      );
+
+      global.strapi = makeStrapi(getBy) as any;
+
+      const { authenticated, error } = (await apiTokenStrategy.authenticate(ctx)) as any;
+
+      expect(authenticated).toBe(false);
+      expect(error).toBeInstanceOf(errors.UnauthorizedError);
+      expect(error.message).toBe('Token owner is deactivated');
+    });
+
+    test('Fails to authenticate when owner is blocked', async () => {
+      const token = { ...adminTokenBase, adminUserOwner: { ...activeOwner, blocked: true } };
+      const getBy = jest.fn(() => token);
+      const ctx = createContext(
+        {},
+        { request: { header: { authorization: 'Bearer test-token' } } }
+      );
+
+      global.strapi = makeStrapi(getBy) as any;
+
+      const { authenticated, error } = (await apiTokenStrategy.authenticate(ctx)) as any;
+
+      expect(authenticated).toBe(false);
+      expect(error).toBeInstanceOf(errors.UnauthorizedError);
+      expect(error.message).toBe('Token owner is deactivated');
+    });
+
+    test('Fails to authenticate when adminUserOwner is a bare ID (not populated)', async () => {
+      const token = { ...adminTokenBase, adminUserOwner: 42 };
+      const getBy = jest.fn(() => token);
+      const ctx = createContext(
+        {},
+        { request: { header: { authorization: 'Bearer test-token' } } }
+      );
+
+      global.strapi = makeStrapi(getBy) as any;
+
+      const { authenticated, error } = (await apiTokenStrategy.authenticate(ctx)) as any;
+
+      expect(authenticated).toBe(false);
+      expect(error).toBeInstanceOf(errors.UnauthorizedError);
+      expect(error.message).toBe('Token owner not found');
     });
   });
 

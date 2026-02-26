@@ -36,9 +36,34 @@ const registerModelHooks = () => {
     models: ['admin::user'],
     afterCreate: sendDidChangeInterfaceLanguage,
     afterDelete: sendDidChangeInterfaceLanguage,
-    afterUpdate({ params }) {
-      if (params.data.preferedLanguage) {
+    async beforeDelete(event) {
+      // Delete all admin API tokens owned by this user before the user row is removed
+      await getService('api-token').deleteAdminTokensForUser(event.params.where.id);
+    },
+    async afterUpdate(event) {
+      if (event.params.data?.preferedLanguage) {
         sendDidChangeInterfaceLanguage();
+      }
+      if (event.params.data?.roles !== undefined) {
+        // We re-sync token permissions for all owner users with their role when the user is updated
+        await getService('api-token').syncApiTokenPermissionsForUser(event.result.id);
+      }
+    },
+  });
+
+  strapi.db.lifecycles.subscribe({
+    models: ['admin::role'],
+    // We re-sync token permissions for all owner users with this role when the role is deleted
+    async beforeDelete(event) {
+      const users = await strapi.db.query('admin::user').findMany({
+        where: { roles: { id: event.params.where.id } },
+        select: ['id'],
+      });
+      event.state.affectedUserIds = users.map((u: { id: unknown }) => u.id);
+    },
+    async afterDelete(event) {
+      for (const userId of (event.state.affectedUserIds as unknown[]) ?? []) {
+        await getService('api-token').syncApiTokenPermissionsForUser(userId as string | number);
       }
     },
   });
