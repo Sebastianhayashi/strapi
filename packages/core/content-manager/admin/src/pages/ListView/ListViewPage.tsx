@@ -69,6 +69,15 @@ const LayoutsHeaderCustom = styled(Layouts.Header)`
   overflow-wrap: anywhere;
 `;
 
+const RowLink = styled(ReactRouterLink)`
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  z-index: 1;
+`;
+
 const ListViewPage = () => {
   const { trackUsage } = useTracking();
   const navigate = useNavigate();
@@ -264,13 +273,24 @@ const ListViewPage = () => {
         defaultMessage: 'Untitled',
       });
 
+  const getRowLinkTo = (id: Modules.Documents.ID) => ({
+    pathname: id.toString(),
+    search: stringify({ plugins: query.plugins }),
+  });
+
   const handleRowClick = (id: Modules.Documents.ID) => () => {
     trackUsage('willEditEntryFromList');
-    navigate({
-      pathname: id.toString(),
-      search: stringify({ plugins: query.plugins }),
-    });
+    navigate(getRowLinkTo(id));
   };
+
+  const getRowLinkProps = (row: (typeof results)[number]) => ({
+    to: getRowLinkTo(row.documentId),
+    onClick: () => trackUsage('willEditEntryFromList'),
+    'aria-label': formatMessage({
+      id: getTranslation('components.Table.open-entry'),
+      defaultMessage: 'Open entry',
+    }),
+  });
 
   const isEmptyState = !isFetching && results.length === 0;
 
@@ -396,15 +416,25 @@ const ListViewPage = () => {
                         <Table.Row
                           cursor="pointer"
                           key={row.id}
-                          onClick={handleRowClick(row.documentId)}
+                          style={{ position: 'relative' }}
+                          {...(isMobile && { onClick: handleRowClick(row.documentId) })}
                         >
-                          <Table.CheckboxCell id={row.id} />
-                          {tableHeaders.map(({ cellFormatter, ...header }) => {
+                          <Table.CheckboxCell
+                            id={row.id}
+                            style={{ position: 'relative', zIndex: 2 }}
+                            onClick={
+                              isMobile ? (e: React.MouseEvent) => e.stopPropagation() : undefined
+                            }
+                          />
+                          {tableHeaders.map(({ cellFormatter, ...header }, cellIndex) => {
                             if (header.name === 'status') {
                               const { status } = row;
 
                               return (
                                 <Table.Cell key={header.name}>
+                                  {!isMobile && cellIndex === 0 && (
+                                    <RowLink {...getRowLinkProps(row)} />
+                                  )}
                                   <DocumentStatus status={status} maxWidth={'min-content'} />
                                 </Table.Cell>
                               );
@@ -415,6 +445,9 @@ const ListViewPage = () => {
                               // In this case, we display a dash
                               return (
                                 <Table.Cell key={header.name}>
+                                  {!isMobile && cellIndex === 0 && (
+                                    <RowLink {...getRowLinkProps(row)} />
+                                  )}
                                   <Typography textColor="neutral800">
                                     {row[header.name.split('.')[0]]
                                       ? getDisplayName(row[header.name.split('.')[0]])
@@ -426,6 +459,9 @@ const ListViewPage = () => {
                             if (typeof cellFormatter === 'function') {
                               return (
                                 <Table.Cell key={header.name}>
+                                  {!isMobile && cellIndex === 0 && (
+                                    <RowLink {...getRowLinkProps(row)} />
+                                  )}
                                   {/* @ts-expect-error – TODO: fix this TS error */}
                                   {cellFormatter(row, header, { collectionType, model })}
                                 </Table.Cell>
@@ -433,6 +469,9 @@ const ListViewPage = () => {
                             }
                             return (
                               <Table.Cell key={header.name}>
+                                {!isMobile && cellIndex === 0 && (
+                                  <RowLink {...getRowLinkProps(row)} />
+                                )}
                                 <CellContent
                                   content={row[header.name.split('.')[0]]}
                                   rowId={row.documentId}
@@ -469,6 +508,8 @@ const ListViewPage = () => {
 const ActionsCell = styled(Table.Cell)`
   display: flex;
   justify-content: flex-end;
+  position: relative;
+  z-index: 2;
 `;
 
 /* -------------------------------------------------------------------------------------------------
